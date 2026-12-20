@@ -37,8 +37,8 @@ Source: "Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Launch-WisamClinic.vbs"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"
-Name: "{autodesktop}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\node.exe"
+Name: "{autodesktop}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\node.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
