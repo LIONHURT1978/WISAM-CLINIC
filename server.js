@@ -369,6 +369,21 @@ app.post('/api/medicines/:id/movements', auth, wrap((req,res) => {
  tx();res.json({ok:true});
 }));
 app.get('/api/medicines/:id/movements', auth, wrap((req,res) => res.json(db.prepare('SELECT * FROM medicine_movements WHERE medicine_id=? ORDER BY movement_date DESC,id DESC LIMIT 100').all(req.params.id))));
+app.get('/api/lab/tests', auth, wrap((req,res) => {
+ res.json(db.prepare('SELECT * FROM lab_tests ORDER BY active DESC,category,test_name').all());
+}));
+app.post('/api/lab/tests', auth, wrap((req,res) => {
+ const b=req.body,price=Number(b.price||0);
+ if(!clean(b.test_name)||!Number.isFinite(price)||price<0)return res.status(400).json({error:'اسم التحليل والسعر الصحيح مطلوبان'});
+ try{const x=db.prepare('INSERT INTO lab_tests(test_name,category,price,specimen,unit,reference_range,turnaround,active) VALUES(?,?,?,?,?,?,?,1)').run(clean(b.test_name),clean(b.category||''),price,clean(b.specimen||''),clean(b.unit||''),clean(b.reference_range||''),clean(b.turnaround||''));res.json({id:x.lastInsertRowid});}
+ catch(e){if(String(e.message).includes('UNIQUE'))return res.status(409).json({error:'اسم التحليل موجود مسبقاً'});throw e;}
+}));
+app.put('/api/lab/tests/:id', auth, wrap((req,res) => {
+ const b=req.body,price=Number(b.price||0);
+ if(!clean(b.test_name)||!Number.isFinite(price)||price<0||![0,1].includes(Number(b.active)))return res.status(400).json({error:'بيانات التحليل غير صحيحة'});
+ try{const x=db.prepare('UPDATE lab_tests SET test_name=?,category=?,price=?,specimen=?,unit=?,reference_range=?,turnaround=?,active=? WHERE id=?').run(clean(b.test_name),clean(b.category||''),price,clean(b.specimen||''),clean(b.unit||''),clean(b.reference_range||''),clean(b.turnaround||''),Number(b.active),req.params.id);if(!x.changes)return res.status(404).json({error:'التحليل غير موجود'});res.json({ok:true});}
+ catch(e){if(String(e.message).includes('UNIQUE'))return res.status(409).json({error:'اسم التحليل مستخدم لتحليل آخر'});throw e;}
+}));
 app.get('/api/lab/orders', auth, wrap((req,res) => {
  const rows=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone FROM lab_orders l JOIN patients p ON p.id=l.patient_id ORDER BY l.order_date DESC,l.id DESC LIMIT 1000`).all();
  res.json(rows);
