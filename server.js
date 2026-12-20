@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 try { db.exec("ALTER TABLE appointments ADD COLUMN room_name TEXT NOT NULL DEFAULT ''"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
 try { db.exec("ALTER TABLE appointments ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 30"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
+try { db.exec("ALTER TABLE lab_orders ADD COLUMN test_catalog_id INTEGER REFERENCES lab_tests(id)"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
 CREATE TABLE IF NOT EXISTS visits (
  id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER NOT NULL REFERENCES patients(id),
  appointment_id INTEGER REFERENCES appointments(id), visit_date TEXT NOT NULL,
@@ -66,6 +67,8 @@ CREATE TABLE IF NOT EXISTS lab_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_lab_orders_patient ON lab_orders(patient_id);
 CREATE INDEX IF NOT EXISTS idx_lab_orders_date ON lab_orders(order_date);
+CREATE TABLE IF NOT EXISTS lab_tests (id INTEGER PRIMARY KEY AUTOINCREMENT,test_name TEXT NOT NULL UNIQUE,category TEXT NOT NULL DEFAULT '',price REAL NOT NULL DEFAULT 0,specimen TEXT NOT NULL DEFAULT '',unit TEXT NOT NULL DEFAULT '',reference_range TEXT NOT NULL DEFAULT '',turnaround TEXT NOT NULL DEFAULT '',active INTEGER NOT NULL DEFAULT 1,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_lab_tests_active ON lab_tests(active,test_name);
 CREATE TABLE IF NOT EXISTS medicines (
  id INTEGER PRIMARY KEY AUTOINCREMENT,
  medicine_name TEXT NOT NULL,
