@@ -267,7 +267,7 @@ function appointmentConflict(b){
 app.post('/api/appointments', auth, wrap((req,res) => {
  const b=req.body;
  if(!b.patient_id||!b.appointment_date||!b.appointment_time) return res.status(400).json({error:'المريض والتاريخ والوقت حقول مطلوبة'});
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(b.appointment_date)) return res.status(400).json({error:'تاريخ الموعد غير صحيح'});
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(b.appointment_date)) return res.status(400).json({error:'تاريخ الموعد غير صحيح'});
  const duration=Number(b.duration_minutes||30);
  if(!Number.isInteger(duration)||duration<10||duration>240) return res.status(400).json({error:'مدة الموعد يجب أن تكون بين 10 و240 دقيقة'});
  if(!db.prepare('SELECT id FROM patients WHERE id=?').get(b.patient_id)) return res.status(400).json({error:'المريض غير موجود'});
