@@ -50,7 +50,7 @@ async function appointments(){
  let from,to;
  if(appointmentCalendarView==='day'){from=to=dateKey(appointmentCalendarDate)}
  else if(appointmentCalendarView==='week'){from=dateKey(weekStart(appointmentCalendarDate));to=dateKey(shiftDate(weekStart(appointmentCalendarDate),6))}
- else {const first=new Date(appointmentCalendarDate.getFullYear(),appointmentCalendarDate.getMonth(),1);const last=new Date(appointmentCalendarDate.getFullYear(),appointmentCalendarDate.getMonth()+1,0);from=dateKey(weekStart(first));to=dateKey(shiftDate(weekStart(last),6))}
+ else {const first=new Date(appointmentCalendarDate.getFullYear(),appointmentCalendarDate.getMonth(),1);const last=new Date(appointmentCalendarDate.getFullYear(),appointmentCalendarDate.getMonth()+1,0);from=dateKey(weekStart(first));to=dateKey(shiftDate(dateFromKey(from),41))}
  appointmentCalendarItems=await api('/appointments?from='+from+'&to='+to);
  const title=appointmentCalendarView==='day'?appointmentCalendarDate.toLocaleDateString('ar-IQ',{weekday:'long',year:'numeric',month:'long',day:'numeric'}):appointmentCalendarView==='week'?'الأسبوع: '+arDate(dateFromKey(from))+' – '+arDate(dateFromKey(to)):appointmentCalendarDate.toLocaleDateString('ar-IQ',{month:'long',year:'numeric'});
  const action=currentUser.role==='doctor'?'':'<button class="btn primary" data-action="add-appointment">+ حجز موعد</button>';
