@@ -25,6 +25,7 @@ if (-not $AlreadyRunning) {
     } catch {}
   }
   if (-not $Ready) {
+    Add-Type -AssemblyName System.Windows.Forms
     [System.Windows.Forms.MessageBox]::Show('تعذر تشغيل WISAM CLINIC. يرجى إعادة تشغيل الحاسوب أو التواصل مع الدعم.','WISAM CLINIC')
     exit 1
   }
