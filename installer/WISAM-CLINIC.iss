@@ -1,7 +1,7 @@
 #define MyAppName "WISAM CLINIC"
 #define MyAppVersion "1.1.0"
 #define MyAppPublisher "WISAM"
-#define PayloadDir "installer\payload"
+#define PayloadDir "payload"
 
 [Setup]
 AppId={{B98F1F35-4D21-4F9B-8D91-3C3D6A10C742}
@@ -12,7 +12,7 @@ DefaultDirName={localappdata}\Programs\WISAM CLINIC
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=installer\output
+OutputDir=output
 OutputBaseFilename=WISAM-CLINIC-Setup
 Compression=lzma2
 SolidCompression=yes
@@ -33,7 +33,7 @@ Source: "{#PayloadDir}\server.js"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\package.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\node_modules\*"; DestDir: "{app}\node_modules"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#PayloadDir}\public\*"; DestDir: "{app}\public"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "installer\\Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\WISAM CLINIC"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; WorkingDir: "{app}"
