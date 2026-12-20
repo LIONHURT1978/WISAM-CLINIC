@@ -432,7 +432,7 @@ app.put('/api/lab/tests/:id', auth, wrap((req,res) => {
  catch(e){if(String(e.message).includes('UNIQUE'))return res.status(409).json({error:'اسم التحليل مستخدم لتحليل آخر'});throw e;}
 }));
 app.get('/api/lab/orders', auth, wrap((req,res) => {
- const rows=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone FROM lab_orders l JOIN patients p ON p.id=l.patient_id ORDER BY l.order_date DESC,l.id DESC LIMIT 1000`).all();
+ const rows=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone,i.id invoice_id,i.status invoice_status,i.amount invoice_amount,i.paid invoice_paid FROM lab_orders l JOIN patients p ON p.id=l.patient_id LEFT JOIN invoices i ON i.lab_order_id=l.id ORDER BY l.order_date DESC,l.id DESC LIMIT 1000`).all();
  res.json(rows);
 }));
 app.post('/api/lab/orders', auth, wrap((req,res) => {
@@ -475,7 +475,7 @@ app.patch('/api/lab/orders/:id/status', auth, wrap((req,res) => {
  update();res.json({ok:true});
 }));
 app.get('/api/lab/orders/:id', auth, wrap((req,res) => {
- const row=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone,p.birth_date,p.gender FROM lab_orders l JOIN patients p ON p.id=l.patient_id WHERE l.id=?`).get(req.params.id);
+ const row=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone,p.birth_date,p.gender,i.id invoice_id,i.status invoice_status,i.amount invoice_amount,i.paid invoice_paid FROM lab_orders l JOIN patients p ON p.id=l.patient_id LEFT JOIN invoices i ON i.lab_order_id=l.id WHERE l.id=?`).get(req.params.id);
  if(!row) return res.status(404).json({error:'طلب التحليل غير موجود'});
  res.json(row);
 }));
