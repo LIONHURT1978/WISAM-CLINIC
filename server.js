@@ -64,6 +64,36 @@ CREATE TABLE IF NOT EXISTS lab_orders (
 );
 CREATE INDEX IF NOT EXISTS idx_lab_orders_patient ON lab_orders(patient_id);
 CREATE INDEX IF NOT EXISTS idx_lab_orders_date ON lab_orders(order_date);
+CREATE TABLE IF NOT EXISTS medicines (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ medicine_name TEXT NOT NULL,
+ generic_name TEXT,
+ category TEXT,
+ barcode TEXT,
+ batch_number TEXT,
+ quantity REAL NOT NULL DEFAULT 0,
+ unit TEXT NOT NULL DEFAULT 'علبة',
+ purchase_price REAL NOT NULL DEFAULT 0,
+ sale_price REAL NOT NULL DEFAULT 0,
+ expiry_date TEXT,
+ supplier TEXT,
+ min_quantity REAL NOT NULL DEFAULT 5,
+ notes TEXT,
+ active INTEGER NOT NULL DEFAULT 1,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS medicine_movements (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ medicine_id INTEGER NOT NULL REFERENCES medicines(id),
+ movement_type TEXT NOT NULL CHECK(movement_type IN ('in','out')),
+ quantity REAL NOT NULL,
+ movement_date TEXT NOT NULL,
+ reason TEXT,
+ notes TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_medicines_expiry ON medicines(expiry_date);
+CREATE INDEX IF NOT EXISTS idx_medicine_movements_medicine ON medicine_movements(medicine_id);
 CREATE TABLE IF NOT EXISTS invoices (
  id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER NOT NULL REFERENCES patients(id),
  visit_id INTEGER REFERENCES visits(id), invoice_date TEXT NOT NULL,
@@ -217,6 +247,48 @@ app.put('/api/doctors/:id', auth, wrap((req,res) => {
  if(!info.changes) return res.status(404).json({error:'الطبيب غير موجود'});
  res.json({ok:true});
 }));
+app.get('/api/medicines', auth, wrap((req,res) => {
+ const rows=db.prepare(`SELECT m.*,
+ CASE WHEN m.expiry_date IS NOT NULL AND m.expiry_date<>'' AND date(m.expiry_date)<date('now','localtime') THEN 'expired'
+ WHEN m.expiry_date IS NOT NULL AND m.expiry_date<>'' AND date(m.expiry_date)<=date('now','localtime','+90 days') THEN 'near_expiry'
+ WHEN m.quantity<=m.min_quantity THEN 'low_stock' ELSE 'normal' END stock_status
+ FROM medicines m WHERE m.active=1 ORDER BY m.medicine_name`).all();
+ res.json(rows);
+}));
+app.post('/api/medicines', auth, wrap((req,res) => {
+ const b=req.body;
+ if(!clean(b.medicine_name)) return res.status(400).json({error:'اسم الدواء مطلوب'});
+ const n=Number(b.quantity||0),purchase=Number(b.purchase_price||0),sale=Number(b.sale_price||0),min=Number(b.min_quantity||0);
+ if(![n,purchase,sale,min].every(Number.isFinite)||n<0||purchase<0||sale<0||min<0) return res.status(400).json({error:'تحقق من الكمية والأسعار والحد الأدنى'});
+ const info=db.prepare('INSERT INTO medicines(medicine_name,generic_name,category,barcode,batch_number,quantity,unit,purchase_price,sale_price,expiry_date,supplier,min_quantity,notes) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)')
+ .run(clean(b.medicine_name),clean(b.generic_name||''),clean(b.category||''),clean(b.barcode||''),clean(b.batch_number||''),n,clean(b.unit||'علبة'),purchase,sale,clean(b.expiry_date||''),clean(b.supplier||''),min,clean(b.notes||''));
+ if(n>0) db.prepare("INSERT INTO medicine_movements(medicine_id,movement_type,quantity,movement_date,reason) VALUES(?,'in',?,?,?)").run(info.lastInsertRowid,n,today(),'رصيد افتتاحي');
+ res.json({id:info.lastInsertRowid});
+}));
+app.put('/api/medicines/:id', auth, wrap((req,res) => {
+ const b=req.body;
+ if(!clean(b.medicine_name)) return res.status(400).json({error:'اسم الدواء مطلوب'});
+ const p=Number(b.purchase_price||0),s=Number(b.sale_price||0),m=Number(b.min_quantity||0);
+ if(![p,s,m].every(Number.isFinite)||p<0||s<0||m<0) return res.status(400).json({error:'الأسعار أو الحد الأدنى غير صحيح'});
+ const info=db.prepare('UPDATE medicines SET medicine_name=?,generic_name=?,category=?,barcode=?,batch_number=?,unit=?,purchase_price=?,sale_price=?,expiry_date=?,supplier=?,min_quantity=?,notes=? WHERE id=?')
+ .run(clean(b.medicine_name),clean(b.generic_name||''),clean(b.category||''),clean(b.barcode||''),clean(b.batch_number||''),clean(b.unit||'علبة'),p,s,clean(b.expiry_date||''),clean(b.supplier||''),m,clean(b.notes||''),req.params.id);
+ if(!info.changes) return res.status(404).json({error:'الدواء غير موجود'});
+ res.json({ok:true});
+}));
+app.post('/api/medicines/:id/movements', auth, wrap((req,res) => {
+ const b=req.body,q=Number(b.quantity);
+ if(!Number.isFinite(q)||q<=0||!['in','out'].includes(b.movement_type)) return res.status(400).json({error:'نوع الحركة والكمية غير صحيحين'});
+ const tx=db.transaction(()=>{
+  const item=db.prepare('SELECT id,quantity FROM medicines WHERE id=? AND active=1').get(req.params.id);
+  if(!item) throw new Error('الدواء غير موجود');
+  const next=item.quantity+(b.movement_type==='in'?q:-q);
+  if(next<0) throw new Error('الكمية المصروفة أكبر من المخزون المتاح');
+  db.prepare('UPDATE medicines SET quantity=? WHERE id=?').run(next,item.id);
+  db.prepare('INSERT INTO medicine_movements(medicine_id,movement_type,quantity,movement_date,reason,notes) VALUES(?,?,?,?,?,?)').run(item.id,b.movement_type,q,b.movement_date||today(),clean(b.reason||''),clean(b.notes||''));
+ });
+ tx();res.json({ok:true});
+}));
+app.get('/api/medicines/:id/movements', auth, wrap((req,res) => res.json(db.prepare('SELECT * FROM medicine_movements WHERE medicine_id=? ORDER BY movement_date DESC,id DESC LIMIT 100').all(req.params.id))));
 app.get('/api/lab/orders', auth, wrap((req,res) => {
  const rows=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone FROM lab_orders l JOIN patients p ON p.id=l.patient_id ORDER BY l.order_date DESC,l.id DESC LIMIT 1000`).all();
  res.json(rows);
