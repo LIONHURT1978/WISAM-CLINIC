@@ -236,7 +236,7 @@ app.get('/api/dashboard', auth, wrap((req,res) => {
  patients: db.prepare('SELECT COUNT(*) n FROM patients').get().n,
  todayAppointments: db.prepare("SELECT COUNT(*) n FROM appointments WHERE appointment_date=? AND status!='cancelled'").get(d).n,
  todayVisits: db.prepare('SELECT COUNT(*) n FROM visits WHERE visit_date=?').get(d).n,
- outstanding: db.prepare('SELECT COALESCE(SUM(amount-paid),0) n FROM invoices').get().n,
+ outstanding: db.prepare("SELECT COALESCE(SUM(amount-paid),0) n FROM invoices WHERE status!='void'").get().n,
  appointments: db.prepare(`SELECT a.*,p.full_name patient_name,p.patient_no FROM appointments a JOIN patients p ON p.id=a.patient_id WHERE a.appointment_date=? ORDER BY a.appointment_time LIMIT 12`).all(d)
  });
 }));
@@ -488,7 +488,7 @@ app.post('/api/expenses', auth, wrap((req,res) => {
 app.get('/api/reports/summary', auth, wrap((req,res) => {
  const from=req.query.from||today().slice(0,7)+'-01', to=req.query.to||today();
  res.json({
- income:db.prepare('SELECT COALESCE(SUM(paid),0) n FROM invoices WHERE invoice_date BETWEEN ? AND ?').get(from,to).n,
+ income:db.prepare("SELECT COALESCE(SUM(paid),0) n FROM invoices WHERE invoice_date BETWEEN ? AND ? AND status!='void'").get(from,to).n,
  expenses:db.prepare('SELECT COALESCE(SUM(amount),0) n FROM expenses WHERE expense_date BETWEEN ? AND ?').get(from,to).n,
  invoices:db.prepare('SELECT COUNT(*) n FROM invoices WHERE invoice_date BETWEEN ? AND ?').get(from,to).n,
  visits:db.prepare('SELECT COUNT(*) n FROM visits WHERE visit_date BETWEEN ? AND ?').get(from,to).n,
