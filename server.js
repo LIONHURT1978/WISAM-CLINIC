@@ -149,7 +149,7 @@ function canAccess(user,method,url){
  if(path.startsWith('/api/appointments')) return ['doctor','reception'].includes(r) && (m==='GET'||(r==='reception'&&m==='POST'));
  if(path.startsWith('/api/visits')) return r==='doctor';
  if(path.startsWith('/api/doctors')) return m==='GET'&&['doctor','reception'].includes(r);
- if(path.startsWith('/api/lab/tests')) return r==='lab'&&(m==='GET'||['POST','PUT'].includes(m));
+ if(path.startsWith('/api/lab/tests')) return (r==='lab'||r==='doctor')&&(m==='GET'||(r==='lab'&&['POST','PUT'].includes(m)));
  if(path.startsWith('/api/lab/orders')) return (r==='lab'||r==='doctor')&&(m==='GET'||(r==='lab'&&['POST','PUT','PATCH'].includes(m)));
  if(path.startsWith('/api/medicines')) return (r==='pharmacist'||r==='doctor')&&(m==='GET'||(r==='pharmacist'&&['POST','PUT'].includes(m)));
  if(path.startsWith('/api/invoices')) return r==='accountant';
