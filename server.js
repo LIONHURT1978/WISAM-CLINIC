@@ -132,6 +132,25 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const wrap = fn => (req, res, next) => { try { fn(req, res, next); } catch (e) { next(e); } };
 try { db.exec("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
+try { db.exec("ALTER TABLE invoices ADD COLUMN lab_order_id INTEGER REFERENCES lab_orders(id)"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
+try { db.exec("ALTER TABLE invoices ADD COLUMN status TEXT NOT NULL DEFAULT 'unpaid'"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
+db.exec(`
+ CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_lab_order ON invoices(lab_order_id) WHERE lab_order_id IS NOT NULL;
+ CREATE TABLE IF NOT EXISTS invoice_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+  payment_date TEXT NOT NULL, amount REAL NOT NULL CHECK(amount>0), payment_method TEXT NOT NULL DEFAULT 'نقداً',
+  notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+ );
+ CREATE INDEX IF NOT EXISTS idx_invoice_payments_invoice ON invoice_payments(invoice_id,payment_date);
+ UPDATE invoices SET status=CASE WHEN paid>=amount AND amount>0 THEN 'paid' WHEN paid>0 THEN 'partial' ELSE 'unpaid' END WHERE status='unpaid' AND paid>0;
+ INSERT INTO invoice_payments(invoice_id,payment_date,amount,payment_method,notes)
+ SELECT i.id,i.invoice_date,i.paid,COALESCE(i.payment_method,'نقداً'),'دفعة سابقة قبل تفعيل سجل الدفعات'
+ FROM invoices i WHERE i.paid>0 AND NOT EXISTS(SELECT 1 FROM invoice_payments p WHERE p.invoice_id=i.id);
+ INSERT OR IGNORE INTO invoices(patient_id,visit_id,invoice_date,description,amount,paid,payment_method,notes,lab_order_id,status)
+ SELECT l.patient_id,l.visit_id,l.order_date,'تحليل مختبري: '||l.test_name,l.price,0,'غير مدفوع','فاتورة مولدة تلقائياً من طلب المختبر',l.id,
+ CASE WHEN l.status='cancelled' THEN 'void' ELSE 'unpaid' END
+ FROM lab_orders l WHERE l.price>0;
+`);
 const rolePages = {
  admin:['dashboard','doctors','patients','appointments','visits','laboratory','medicines','billing','expenses','reports','users','about'],
  doctor:['dashboard','patients','appointments','visits','laboratory','medicines','about'],
