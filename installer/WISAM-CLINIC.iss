@@ -1,7 +1,7 @@
 #define MyAppName "WISAM CLINIC"
 #define MyAppVersion "1.1.0"
 #define MyAppPublisher "WISAM"
-#define PayloadDir "..\payload"
+#define PayloadDir "installer\payload"
 
 [Setup]
 AppId={{B98F1F35-4D21-4F9B-8D91-3C3D6A10C742}
@@ -12,7 +12,7 @@ DefaultDirName={localappdata}\Programs\WISAM CLINIC
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\output
+OutputDir=installer\output
 OutputBaseFilename=WISAM-CLINIC-Setup
 Compression=lzma2
 SolidCompression=yes
