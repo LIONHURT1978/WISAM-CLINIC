@@ -1,0 +1,46 @@
+#define MyAppName "WISAM CLINIC"
+#define MyAppVersion "1.1.0"
+#define MyAppPublisher "WISAM"
+#define PayloadDir "..\payload"
+
+[Setup]
+AppId={{B98F1F35-4D21-4F9B-8D91-3C3D6A10C742}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={localappdata}\Programs\WISAM CLINIC
+DefaultGroupName={#MyAppName}
+DisableProgramGroupPage=yes
+PrivilegesRequired=lowest
+OutputDir=..\output
+OutputBaseFilename=WISAM-CLINIC-Setup
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+UninstallDisplayIcon={app}\node.exe
+CloseApplications=yes
+RestartApplications=no
+
+[Languages]
+Name: "arabic"; MessagesFile: "compiler:Languages\Arabic.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "إنشاء اختصار على سطح المكتب"; GroupDescription: "اختصارات إضافية:"; Flags: checkedonce
+
+[Files]
+Source: "{#PayloadDir}\node.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\server.js"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\package.json"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PayloadDir}\node_modules\*"; DestDir: "{app}\node_modules"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "{#PayloadDir}\public\*"; DestDir: "{app}\public"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
+
+[Icons]
+Name: "{autoprograms}\WISAM CLINIC"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; WorkingDir: "{app}"
+Name: "{autodesktop}\WISAM CLINIC"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; WorkingDir: "{app}"; Tasks: desktopicon
+
+[Run]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
+
+[UninstallDelete]
+; لا تحذف بيانات العيادة الموجودة في مجلد المستخدم.
