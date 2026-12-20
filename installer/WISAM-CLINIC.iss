@@ -33,7 +33,7 @@ Source: "{#PayloadDir}\server.js"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\package.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PayloadDir}\node_modules\*"; DestDir: "{app}\node_modules"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "{#PayloadDir}\public\*"; DestDir: "{app}\public"; Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "installer\\Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\WISAM CLINIC"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; WorkingDir: "{app}"
