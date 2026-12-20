@@ -7,12 +7,25 @@ const Database = require('better-sqlite3');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const crypto = require('crypto');
 
 const app = express();
 const PORT = Number(process.env.PORT || 3210);
 const HOST = process.env.HOST || '127.0.0.1';
-const dbFile = path.resolve(process.env.DB_FILE || './data/wisam-clinic.sqlite');
+const defaultDataRoot = process.env.LOCALAPPDATA || process.env.APPDATA
+ ? path.join(process.env.LOCALAPPDATA || process.env.APPDATA, 'WISAM CLINIC', 'data')
+ : path.join(__dirname, 'data');
+const dbFile = path.resolve(process.env.DB_FILE || path.join(defaultDataRoot, 'wisam-clinic.sqlite'));
 fs.mkdirSync(path.dirname(dbFile), { recursive: true });
+const secretFile = path.join(path.dirname(dbFile), 'session-secret.txt');
+let sessionSecret = process.env.SESSION_SECRET;
+if (!sessionSecret) {
+ try { sessionSecret = fs.readFileSync(secretFile, 'utf8').trim(); } catch (_) {}
+ if (!sessionSecret) {
+  sessionSecret = crypto.randomBytes(48).toString('hex');
+  fs.writeFileSync(secretFile, sessionSecret, { mode: 0o600 });
+ }
+}
 const db = new Database(dbFile);
 db.pragma('journal_mode = WAL');
 db.pragma('foreign_keys = ON');
@@ -124,7 +137,7 @@ app.disable('x-powered-by');
 app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'self'"], scriptSrc: ["'self'"], styleSrc: ["'self'"], imgSrc: ["'self'", 'data:'], connectSrc: ["'self'"] } } }));
 app.use(express.json({ limit: '1mb' }));
 app.use(session({
- secret: process.env.SESSION_SECRET || 'CHANGE_THIS_LOCAL_SECRET_BEFORE_USE_2026',
+ secret: sessionSecret,
  resave: false, saveUninitialized: false,
  cookie: { httpOnly: true, sameSite: 'strict', secure: false, maxAge: 8 * 60 * 60 * 1000 }
 }));
