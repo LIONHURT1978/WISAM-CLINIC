@@ -37,11 +37,11 @@ Source: "Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Launch-WisamClinic.vbs"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\WISAM CLINIC"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; WorkingDir: "{app}"
-Name: "{autodesktop}\WISAM CLINIC"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"
+Name: "{autodesktop}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\Start-WisamClinic.ps1"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
+Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; لا تحذف بيانات العيادة الموجودة في مجلد المستخدم.
