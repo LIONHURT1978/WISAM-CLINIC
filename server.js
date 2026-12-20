@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS appointments (
  reason TEXT, status TEXT NOT NULL DEFAULT 'scheduled', notes TEXT,
  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+try { db.exec("ALTER TABLE appointments ADD COLUMN room_name TEXT NOT NULL DEFAULT ''"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
+try { db.exec("ALTER TABLE appointments ADD COLUMN duration_minutes INTEGER NOT NULL DEFAULT 30"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
 CREATE TABLE IF NOT EXISTS visits (
  id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER NOT NULL REFERENCES patients(id),
  appointment_id INTEGER REFERENCES appointments(id), visit_date TEXT NOT NULL,
@@ -244,10 +246,34 @@ app.get('/api/appointments', auth, wrap((req,res) => {
  const from=req.query.from || '0000-01-01', to=req.query.to || '9999-12-31';
  res.json(db.prepare(`SELECT a.*,p.full_name patient_name,p.patient_no FROM appointments a JOIN patients p ON p.id=a.patient_id WHERE appointment_date BETWEEN ? AND ? ORDER BY appointment_date,appointment_time`).all(from,to));
 }));
+function appointmentConflict(b){
+ const duration=Math.max(10,Math.min(240,Number(b.duration_minutes||30)));
+ const parts=String(b.appointment_time||'').split(':').map(Number);
+ if(parts.length!==2||!Number.isInteger(parts[0])||!Number.isInteger(parts[1])||parts[0]<0||parts[0]>23||parts[1]<0||parts[1]>59) return 'وقت الموعد غير صحيح';
+ const start=parts[0]*60+parts[1],end=start+duration;
+ if(end>1440) return 'مدة الموعد تتجاوز نهاية اليوم';
+ const existing=db.prepare("SELECT id,appointment_time,duration_minutes,doctor_name,room_name FROM appointments WHERE appointment_date=? AND status NOT IN ('cancelled','no_show')").all(b.appointment_date);
+ for(const x of existing){
+  const t=x.appointment_time.split(':').map(Number),otherStart=t[0]*60+t[1],otherEnd=otherStart+Number(x.duration_minutes||30);
+  const overlaps=start<otherEnd&&otherStart<end;
+  if(!overlaps) continue;
+  const sameDoctor=b.doctor_name&&x.doctor_name&&b.doctor_name.trim().toLowerCase()===x.doctor_name.trim().toLowerCase();
+  const sameRoom=b.room_name&&x.room_name&&b.room_name.trim().toLowerCase()===x.room_name.trim().toLowerCase();
+  if(sameDoctor) return 'الطبيب لديه موعد آخر متداخل في هذا الوقت';
+  if(sameRoom) return 'الغرفة محجوزة لموعد آخر في هذا الوقت';
+ }
+ return '';
+}
 app.post('/api/appointments', auth, wrap((req,res) => {
  const b=req.body;
  if(!b.patient_id||!b.appointment_date||!b.appointment_time) return res.status(400).json({error:'المريض والتاريخ والوقت حقول مطلوبة'});
- const info=db.prepare('INSERT INTO appointments(patient_id,specialty,doctor_name,appointment_date,appointment_time,reason,status,notes) VALUES(?,?,?,?,?,?,?,?)').run(b.patient_id,b.specialty||'',b.doctor_name||'',b.appointment_date,b.appointment_time,b.reason||'','scheduled',b.notes||'');
+ if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(b.appointment_date)) return res.status(400).json({error:'تاريخ الموعد غير صحيح'});
+ const duration=Number(b.duration_minutes||30);
+ if(!Number.isInteger(duration)||duration<10||duration>240) return res.status(400).json({error:'مدة الموعد يجب أن تكون بين 10 و240 دقيقة'});
+ if(!db.prepare('SELECT id FROM patients WHERE id=?').get(b.patient_id)) return res.status(400).json({error:'المريض غير موجود'});
+ const conflict=appointmentConflict({...b,duration_minutes:duration});
+ if(conflict) return res.status(409).json({error:conflict});
+ const info=db.prepare('INSERT INTO appointments(patient_id,specialty,doctor_name,appointment_date,appointment_time,reason,status,notes,room_name,duration_minutes) VALUES(?,?,?,?,?,?,?,?,?,?)').run(b.patient_id,b.specialty||'',b.doctor_name||'',b.appointment_date,b.appointment_time,b.reason||'','scheduled',b.notes||'',b.room_name||'',duration);
  res.json({id:info.lastInsertRowid});
 }));
 app.patch('/api/appointments/:id', auth, wrap((req,res) => {
