@@ -2,31 +2,33 @@ $ErrorActionPreference = 'Stop'
 $AppDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Node = Join-Path $AppDir 'node.exe'
 $Url = 'http://127.0.0.1:3210'
-$Client = New-Object System.Net.Sockets.TcpClient
-try {
-  $Client.Connect('127.0.0.1', 3210)
-  $AlreadyRunning = $true
-} catch {
-  $AlreadyRunning = $false
-} finally {
-  $Client.Close()
+$DataDir = Join-Path $env:LOCALAPPDATA 'WISAM CLINIC\data'
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+$StdOut = Join-Path $DataDir 'server-startup.log'
+$StdErr = Join-Path $DataDir 'server-error.log'
+function Test-ClinicServer {
+  try {
+    $response = Invoke-WebRequest -Uri "$Url/api/status" -UseBasicParsing -TimeoutSec 2
+    return ($response.StatusCode -eq 200)
+  } catch { return $false }
 }
-if (-not $AlreadyRunning) {
-  Start-Process -FilePath $Node -ArgumentList 'server.js' -WorkingDirectory $AppDir -WindowStyle Hidden
+if (-not (Test-ClinicServer)) {
+  if (-not (Test-Path $Node)) {
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.MessageBox]::Show("لم يتم العثور على محرك تشغيل البرنامج: $Node",'WISAM CLINIC')
+    exit 1
+  }
+  Start-Process -FilePath $Node -ArgumentList 'server.js' -WorkingDirectory $AppDir -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr
   $Ready = $false
-  for ($i = 0; $i -lt 30; $i++) {
+  for ($i = 0; $i -lt 45; $i++) {
     Start-Sleep -Seconds 1
-    try {
-      $Check = New-Object System.Net.Sockets.TcpClient
-      $Check.Connect('127.0.0.1', 3210)
-      $Check.Close()
-      $Ready = $true
-      break
-    } catch {}
+    if (Test-ClinicServer) { $Ready = $true; break }
   }
   if (-not $Ready) {
+    $details = ''
+    if (Test-Path $StdErr) { $details = Get-Content $StdErr -Tail 8 -ErrorAction SilentlyContinue | Out-String }
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show('تعذر تشغيل WISAM CLINIC. يرجى إعادة تشغيل الحاسوب أو التواصل مع الدعم.','WISAM CLINIC')
+    [System.Windows.Forms.MessageBox]::Show("تعذر تشغيل خادم WISAM CLINIC. سجل الخطأ: $StdErr $details",'WISAM CLINIC')
     exit 1
   }
 }
