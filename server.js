@@ -413,9 +413,14 @@ app.post('/api/lab/orders', auth, wrap((req,res) => {
  if(b.test_catalog_id&&!test)return res.status(400).json({error:'التحليل المختار غير متاح'});
  const name=test?test.test_name:clean(b.test_name),price=Number(test?test.price:(b.price||0));
  if(!Number.isFinite(price)||price<0)return res.status(400).json({error:'سعر التحليل غير صحيح'});
- const info=db.prepare('INSERT INTO lab_orders(patient_id,visit_id,order_date,test_name,price,specimen,notes,test_catalog_id,unit,reference_range) VALUES(?,?,?,?,?,?,?,?,?,?)')
- .run(Number(b.patient_id),b.visit_id?Number(b.visit_id):null,b.order_date||today(),name,price,test?test.specimen:clean(b.specimen||''),clean(b.notes||''),test?test.id:null,test?test.unit:'',test?test.reference_range:'');
- res.json({id:info.lastInsertRowid});
+ const create=db.transaction(()=>{
+  const info=db.prepare('INSERT INTO lab_orders(patient_id,visit_id,order_date,test_name,price,specimen,notes,test_catalog_id,unit,reference_range) VALUES(?,?,?,?,?,?,?,?,?,?)')
+   .run(Number(b.patient_id),b.visit_id?Number(b.visit_id):null,b.order_date||today(),name,price,test?test.specimen:clean(b.specimen||''),clean(b.notes||''),test?test.id:null,test?test.unit:'',test?test.reference_range:'');
+  let invoiceId=null;
+  if(price>0){const inv=db.prepare("INSERT INTO invoices(patient_id,visit_id,invoice_date,description,amount,paid,payment_method,notes,lab_order_id,status) VALUES(?,?,?,?,?,0,'غير مدفوع',? ,?,'unpaid')").run(Number(b.patient_id),b.visit_id?Number(b.visit_id):null,b.order_date||today(),'تحليل مختبري: '+name,price,'فاتورة مولدة تلقائياً من طلب المختبر',info.lastInsertRowid);invoiceId=inv.lastInsertRowid;}
+  return {id:info.lastInsertRowid,invoice_id:invoiceId};
+ });
+ res.json(create());
 }));
 app.put('/api/lab/orders/:id/result', auth, wrap((req,res) => {
  const b=req.body;
@@ -428,9 +433,18 @@ app.put('/api/lab/orders/:id/result', auth, wrap((req,res) => {
 app.patch('/api/lab/orders/:id/status', auth, wrap((req,res) => {
  const allowed=['pending','in_progress','completed','cancelled'];
  if(!allowed.includes(req.body.status))return res.status(400).json({error:'حالة الطلب غير صحيحة'});
- const x=db.prepare('UPDATE lab_orders SET status=?,completed_at=? WHERE id=?').run(req.body.status,req.body.status==='completed'?new Date().toISOString():null,req.params.id);
- if(!x.changes)return res.status(404).json({error:'طلب التحليل غير موجود'});
- res.json({ok:true});
+ const current=db.prepare('SELECT id FROM lab_orders WHERE id=?').get(req.params.id);
+ if(!current)return res.status(404).json({error:'طلب التحليل غير موجود'});
+ if(req.body.status==='cancelled'){
+  const linked=db.prepare('SELECT id,paid FROM invoices WHERE lab_order_id=?').get(req.params.id);
+  if(linked&&Number(linked.paid)>0)return res.status(409).json({error:'لا يمكن إلغاء الطلب بعد تسجيل دفعة على فاتورته. راجع الحسابات أولاً.'});
+ }
+ const update=db.transaction(()=>{
+  db.prepare('UPDATE lab_orders SET status=?,completed_at=? WHERE id=?').run(req.body.status,req.body.status==='completed'?new Date().toISOString():null,req.params.id);
+  if(req.body.status==='cancelled')db.prepare("UPDATE invoices SET status='void' WHERE lab_order_id=? AND paid=0").run(req.params.id);
+  else db.prepare("UPDATE invoices SET status='unpaid' WHERE lab_order_id=? AND status='void'").run(req.params.id);
+ });
+ update();res.json({ok:true});
 }));
 app.get('/api/lab/orders/:id', auth, wrap((req,res) => {
  const row=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone,p.birth_date,p.gender FROM lab_orders l JOIN patients p ON p.id=l.patient_id WHERE l.id=?`).get(req.params.id);
