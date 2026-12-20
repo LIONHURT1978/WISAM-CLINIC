@@ -162,9 +162,10 @@ app.post('/api/visits', auth, wrap((req,res) => {
  const b=req.body;
  if(!b.patient_id||!b.diagnosis) return res.status(400).json({error:'اختر المريض وأدخل التشخيص'});
  const info=db.prepare(`INSERT INTO visits(patient_id,appointment_id,visit_date,specialty,doctor_name,chief_complaint,examination,diagnosis,blood_pressure,temperature,pulse,weight,height,treatment_plan,follow_up_date,notes) VALUES(@patient_id,@appointment_id,@visit_date,@specialty,@doctor_name,@chief_complaint,@examination,@diagnosis,@blood_pressure,@temperature,@pulse,@weight,@height,@treatment_plan,@follow_up_date,@notes)`).run({...b,visit_date:b.visit_date||today(),appointment_id:b.appointment_id||null});
- if(Array.isArray(b.prescriptions)) {
+ if(Array.isArray(b.prescriptions) || b.medication) {
   const ins=db.prepare('INSERT INTO prescriptions(visit_id,medication,dosage,frequency,duration,instructions) VALUES(?,?,?,?,?,?)');
-  for(const p of b.prescriptions) if(p.medication) ins.run(info.lastInsertRowid,p.medication,p.dosage||'',p.frequency||'',p.duration||'',p.instructions||'');
+  const items=Array.isArray(b.prescriptions)?b.prescriptions:[b];
+  for(const p of items) if(p.medication) ins.run(info.lastInsertRowid,p.medication,p.dosage||'',p.frequency||'',p.duration||'',p.instructions||'');
  }
  if(b.appointment_id) db.prepare("UPDATE appointments SET status='completed' WHERE id=?").run(b.appointment_id);
  res.json({id:info.lastInsertRowid});
