@@ -45,6 +45,25 @@ CREATE TABLE IF NOT EXISTS prescriptions (
  id INTEGER PRIMARY KEY AUTOINCREMENT, visit_id INTEGER NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
  medication TEXT NOT NULL, dosage TEXT, frequency TEXT, duration TEXT, instructions TEXT
 );
+CREATE TABLE IF NOT EXISTS lab_orders (
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ patient_id INTEGER NOT NULL REFERENCES patients(id),
+ visit_id INTEGER REFERENCES visits(id),
+ order_date TEXT NOT NULL,
+ test_name TEXT NOT NULL,
+ price REAL NOT NULL DEFAULT 0,
+ specimen TEXT,
+ notes TEXT,
+ result TEXT,
+ unit TEXT,
+ reference_range TEXT,
+ result_notes TEXT,
+ status TEXT NOT NULL DEFAULT 'pending',
+ completed_at TEXT,
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_lab_orders_patient ON lab_orders(patient_id);
+CREATE INDEX IF NOT EXISTS idx_lab_orders_date ON lab_orders(order_date);
 CREATE TABLE IF NOT EXISTS invoices (
  id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER NOT NULL REFERENCES patients(id),
  visit_id INTEGER REFERENCES visits(id), invoice_date TEXT NOT NULL,
@@ -197,6 +216,32 @@ app.put('/api/doctors/:id', auth, wrap((req,res) => {
  const info=db.prepare('UPDATE doctors SET full_name=?,specialty=?,phone=?,email=?,room=?,consultation_fee=?,notes=?,active=? WHERE id=?').run(clean(b.full_name),clean(b.specialty),clean(b.phone||''),clean(b.email||''),clean(b.room||''),Math.max(0,Number(b.consultation_fee||0)),clean(b.notes||''),b.active===false||b.active===0?0:1,req.params.id);
  if(!info.changes) return res.status(404).json({error:'الطبيب غير موجود'});
  res.json({ok:true});
+}));
+app.get('/api/lab/orders', auth, wrap((req,res) => {
+ const rows=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone FROM lab_orders l JOIN patients p ON p.id=l.patient_id ORDER BY l.order_date DESC,l.id DESC LIMIT 1000`).all();
+ res.json(rows);
+}));
+app.post('/api/lab/orders', auth, wrap((req,res) => {
+ const b=req.body;
+ if(!b.patient_id||!clean(b.test_name)) return res.status(400).json({error:'اختر المريض واكتب اسم التحليل'});
+ const price=Number(b.price||0);
+ if(!Number.isFinite(price)||price<0) return res.status(400).json({error:'سعر التحليل غير صحيح'});
+ const info=db.prepare('INSERT INTO lab_orders(patient_id,visit_id,order_date,test_name,price,specimen,notes) VALUES(?,?,?,?,?,?,?)')
+  .run(Number(b.patient_id),b.visit_id?Number(b.visit_id):null,b.order_date||today(),clean(b.test_name),price,clean(b.specimen||''),clean(b.notes||''));
+ res.json({id:info.lastInsertRowid});
+}));
+app.put('/api/lab/orders/:id/result', auth, wrap((req,res) => {
+ const b=req.body;
+ if(!clean(b.result)) return res.status(400).json({error:'أدخل نتيجة التحليل قبل الحفظ'});
+ const info=db.prepare("UPDATE lab_orders SET result=?,unit=?,reference_range=?,result_notes=?,status='completed',completed_at=? WHERE id=?")
+  .run(clean(b.result),clean(b.unit||''),clean(b.reference_range||''),clean(b.result_notes||''),new Date().toISOString(),req.params.id);
+ if(!info.changes) return res.status(404).json({error:'طلب التحليل غير موجود'});
+ res.json({ok:true});
+}));
+app.get('/api/lab/orders/:id', auth, wrap((req,res) => {
+ const row=db.prepare(`SELECT l.*,p.full_name patient_name,p.patient_no,p.phone,p.birth_date,p.gender FROM lab_orders l JOIN patients p ON p.id=l.patient_id WHERE l.id=?`).get(req.params.id);
+ if(!row) return res.status(404).json({error:'طلب التحليل غير موجود'});
+ res.json(row);
 }));
 app.get('/api/expenses', auth, wrap((req,res) => res.json(db.prepare('SELECT * FROM expenses ORDER BY expense_date DESC,id DESC LIMIT 500').all())));
 app.post('/api/expenses', auth, wrap((req,res) => {
