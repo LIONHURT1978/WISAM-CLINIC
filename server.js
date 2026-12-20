@@ -76,7 +76,11 @@ const auth = (req, res, next) => req.session.user ? next() : res.status(401).jso
 const clean = v => typeof v === 'string' ? v.trim() : v;
 const today = () => new Date().toISOString().slice(0,10);
 
-app.get('/api/backup', auth, async (req,res,next) => {\n try { const target=path.join(os.tmpdir(),'wisam-clinic-backup-'+Date.now()+'.sqlite'); await db.backup(target); res.download(target,'wisam-clinic-backup.sqlite',()=>fs.rm(target,{force:true},()=>{})); } catch(e) { next(e); }\n});\n\napp.get('/api/status', wrap((req,res) => {
+app.get('/api/backup', auth, async (req,res,next) => {
+ try { const target=path.join(os.tmpdir(),'wisam-clinic-backup-'+Date.now()+'.sqlite'); await db.backup(target); res.download(target,'wisam-clinic-backup.sqlite',()=>fs.rm(target,{force:true},()=>{})); } catch(e) { next(e); }
+});
+
+app.get('/api/status', wrap((req,res) => {
  res.json({ setup: db.prepare('SELECT COUNT(*) n FROM users').get().n === 0, user: req.session.user || null });
 }));
 app.post('/api/setup', wrap(async (req,res) => {
