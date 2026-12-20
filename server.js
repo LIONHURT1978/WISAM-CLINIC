@@ -389,12 +389,13 @@ app.get('/api/lab/orders', auth, wrap((req,res) => {
  res.json(rows);
 }));
 app.post('/api/lab/orders', auth, wrap((req,res) => {
- const b=req.body;
- if(!b.patient_id||!clean(b.test_name)) return res.status(400).json({error:'اختر المريض واكتب اسم التحليل'});
- const price=Number(b.price||0);
- if(!Number.isFinite(price)||price<0) return res.status(400).json({error:'سعر التحليل غير صحيح'});
- const info=db.prepare('INSERT INTO lab_orders(patient_id,visit_id,order_date,test_name,price,specimen,notes) VALUES(?,?,?,?,?,?,?)')
-  .run(Number(b.patient_id),b.visit_id?Number(b.visit_id):null,b.order_date||today(),clean(b.test_name),price,clean(b.specimen||''),clean(b.notes||''));
+ const b=req.body,test=b.test_catalog_id?db.prepare('SELECT * FROM lab_tests WHERE id=? AND active=1').get(Number(b.test_catalog_id)):null;
+ if(!b.patient_id||(!test&&!clean(b.test_name)))return res.status(400).json({error:'اختر المريض والتحليل'});
+ if(b.test_catalog_id&&!test)return res.status(400).json({error:'التحليل المختار غير متاح'});
+ const name=test?test.test_name:clean(b.test_name),price=Number(test?test.price:(b.price||0));
+ if(!Number.isFinite(price)||price<0)return res.status(400).json({error:'سعر التحليل غير صحيح'});
+ const info=db.prepare('INSERT INTO lab_orders(patient_id,visit_id,order_date,test_name,price,specimen,notes,test_catalog_id,unit,reference_range) VALUES(?,?,?,?,?,?,?,?,?,?)')
+ .run(Number(b.patient_id),b.visit_id?Number(b.visit_id):null,b.order_date||today(),name,price,test?test.specimen:clean(b.specimen||''),clean(b.notes||''),test?test.id:null,test?test.unit:'',test?test.reference_range:'');
  res.json({id:info.lastInsertRowid});
 }));
 app.put('/api/lab/orders/:id/result', auth, wrap((req,res) => {
@@ -403,6 +404,13 @@ app.put('/api/lab/orders/:id/result', auth, wrap((req,res) => {
  const info=db.prepare("UPDATE lab_orders SET result=?,unit=?,reference_range=?,result_notes=?,status='completed',completed_at=? WHERE id=?")
   .run(clean(b.result),clean(b.unit||''),clean(b.reference_range||''),clean(b.result_notes||''),new Date().toISOString(),req.params.id);
  if(!info.changes) return res.status(404).json({error:'طلب التحليل غير موجود'});
+ res.json({ok:true});
+}));
+app.patch('/api/lab/orders/:id/status', auth, wrap((req,res) => {
+ const allowed=['pending','in_progress','completed','cancelled'];
+ if(!allowed.includes(req.body.status))return res.status(400).json({error:'حالة الطلب غير صحيحة'});
+ const x=db.prepare('UPDATE lab_orders SET status=?,completed_at=? WHERE id=?').run(req.body.status,req.body.status==='completed'?new Date().toISOString():null,req.params.id);
+ if(!x.changes)return res.status(404).json({error:'طلب التحليل غير موجود'});
  res.json({ok:true});
 }));
 app.get('/api/lab/orders/:id', auth, wrap((req,res) => {
