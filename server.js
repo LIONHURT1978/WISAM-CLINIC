@@ -51,6 +51,11 @@ CREATE TABLE IF NOT EXISTS invoices (
  description TEXT, amount REAL NOT NULL DEFAULT 0, paid REAL NOT NULL DEFAULT 0,
  payment_method TEXT, notes TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE TABLE IF NOT EXISTS doctors (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, full_name TEXT NOT NULL, specialty TEXT NOT NULL,
+ phone TEXT, email TEXT, room TEXT, consultation_fee REAL NOT NULL DEFAULT 0,
+ notes TEXT, active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE IF NOT EXISTS expenses (
  id INTEGER PRIMARY KEY AUTOINCREMENT, expense_date TEXT NOT NULL,
  category TEXT NOT NULL, description TEXT, amount REAL NOT NULL DEFAULT 0,
@@ -175,6 +180,22 @@ app.post('/api/invoices', auth, wrap((req,res) => {
  const b=req.body; if(!b.patient_id||Number(b.amount)<0||!Number.isFinite(Number(b.amount))) return res.status(400).json({error:'بيانات الفاتورة غير مكتملة'});
  const info=db.prepare('INSERT INTO invoices(patient_id,visit_id,invoice_date,description,amount,paid,payment_method,notes) VALUES(?,?,?,?,?,?,?,?)').run(b.patient_id,b.visit_id||null,b.invoice_date||today(),b.description||'أجور كشف',Number(b.amount),Number(b.paid||0),b.payment_method||'نقداً',b.notes||'');
  res.json({id:info.lastInsertRowid});
+}));
+app.get('/api/doctors', auth, wrap((req,res) => {
+ res.json(db.prepare('SELECT * FROM doctors ORDER BY active DESC,full_name').all());
+}));
+app.post('/api/doctors', auth, wrap((req,res) => {
+ const b=req.body;
+ if(!clean(b.full_name)||!clean(b.specialty)) return res.status(400).json({error:'اسم الطبيب والتخصص مطلوبان'});
+ const info=db.prepare('INSERT INTO doctors(full_name,specialty,phone,email,room,consultation_fee,notes) VALUES(?,?,?,?,?,?,?)').run(clean(b.full_name),clean(b.specialty),clean(b.phone||''),clean(b.email||''),clean(b.room||''),Math.max(0,Number(b.consultation_fee||0)),clean(b.notes||''));
+ res.json({id:info.lastInsertRowid});
+}));
+app.put('/api/doctors/:id', auth, wrap((req,res) => {
+ const b=req.body;
+ if(!clean(b.full_name)||!clean(b.specialty)) return res.status(400).json({error:'اسم الطبيب والتخصص مطلوبان'});
+ const info=db.prepare('UPDATE doctors SET full_name=?,specialty=?,phone=?,email=?,room=?,consultation_fee=?,notes=?,active=? WHERE id=?').run(clean(b.full_name),clean(b.specialty),clean(b.phone||''),clean(b.email||''),clean(b.room||''),Math.max(0,Number(b.consultation_fee||0)),clean(b.notes||''),b.active===false||b.active===0?0:1,req.params.id);
+ if(!info.changes) return res.status(404).json({error:'الطبيب غير موجود'});
+ res.json({ok:true});
 }));
 app.get('/api/expenses', auth, wrap((req,res) => res.json(db.prepare('SELECT * FROM expenses ORDER BY expense_date DESC,id DESC LIMIT 500').all())));
 app.post('/api/expenses', auth, wrap((req,res) => {
