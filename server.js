@@ -126,7 +126,36 @@ app.use(session({
 app.use(express.static(path.join(__dirname, 'public')));
 
 const wrap = fn => (req, res, next) => { try { fn(req, res, next); } catch (e) { next(e); } };
-const auth = (req, res, next) => req.session.user ? next() : res.status(401).json({ error: 'يرجى تسجيل الدخول' });
+try { db.exec("ALTER TABLE users ADD COLUMN active INTEGER NOT NULL DEFAULT 1"); } catch(e) { if(!String(e.message).includes('duplicate column')) throw e; }
+const rolePages = {
+ admin:['dashboard','doctors','patients','appointments','visits','laboratory','medicines','billing','expenses','reports','users','about'],
+ doctor:['dashboard','patients','appointments','visits','laboratory','medicines','about'],
+ reception:['dashboard','patients','appointments','about'],
+ lab:['dashboard','patients','laboratory','about'],
+ pharmacist:['dashboard','patients','medicines','about'],
+ accountant:['dashboard','billing','expenses','reports','about']
+};
+function canAccess(user,method,url){
+ const path=url.split('?')[0],m=method.toUpperCase(),r=user.role||'admin';
+ if(r==='admin') return true;
+ if(path.startsWith('/api/users')||path==='/api/backup') return false;
+ if(path==='/api/dashboard') return ['doctor','reception','lab','pharmacist','accountant'].includes(r);
+ if(path.startsWith('/api/patients')) return ['doctor','reception','lab','pharmacist'].includes(r) && (m==='GET'||(r==='reception'&&['POST','PUT'].includes(m)));
+ if(path.startsWith('/api/appointments')) return ['doctor','reception'].includes(r) && (m==='GET'||(r==='reception'&&m==='POST'));
+ if(path.startsWith('/api/visits')) return r==='doctor';
+ if(path.startsWith('/api/doctors')) return m==='GET'&&['doctor','reception'].includes(r);
+ if(path.startsWith('/api/lab/orders')) return (r==='lab'||r==='doctor')&&(m==='GET'||(r==='lab'&&m==='POST'||r==='lab'&&m==='PUT'));
+ if(path.startsWith('/api/medicines')) return (r==='pharmacist'||r==='doctor')&&(m==='GET'||(r==='pharmacist'&&['POST','PUT'].includes(m)));
+ if(path.startsWith('/api/invoices')) return r==='accountant';
+ if(path.startsWith('/api/expenses')) return r==='accountant';
+ if(path.startsWith('/api/reports')) return r==='accountant';
+ return false;
+}
+const auth = (req, res, next) => {
+ if(!req.session.user) return res.status(401).json({error:'يرجى تسجيل الدخول'});
+ if(!canAccess(req.session.user,req.method,req.originalUrl)) return res.status(403).json({error:'ليست لديك صلاحية لتنفيذ هذا الإجراء'});
+ next();
+};
 const clean = v => typeof v === 'string' ? v.trim() : v;
 const today = () => new Date().toISOString().slice(0,10);
 
@@ -148,13 +177,34 @@ app.post('/api/setup', wrap(async (req,res) => {
 }));
 app.post('/api/login', wrap(async (req,res) => {
  const { username, password } = req.body;
- const user = db.prepare('SELECT * FROM users WHERE username=?').get(clean(username || ''));
+ const user = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(clean(username || ''));
  if (!user || !await bcrypt.compare(password || '', user.password_hash)) return res.status(401).json({error:'اسم المستخدم أو كلمة المرور غير صحيحة'});
  req.session.user = { id:user.id, username:user.username, full_name:user.full_name, role:user.role };
  res.json({ok:true,user:req.session.user});
 }));
 app.post('/api/logout', auth, (req,res) => req.session.destroy(() => res.json({ok:true})));
 
+app.get('/api/users', auth, wrap((req,res) => {
+ res.json(db.prepare('SELECT id,username,full_name,role,active,created_at FROM users ORDER BY id').all());
+}));
+app.post('/api/users', auth, wrap(async (req,res) => {
+ const b=req.body,roles=['admin','doctor','reception','lab','pharmacist','accountant'];
+ if(!clean(b.username)||!clean(b.full_name)||!roles.includes(b.role)||!b.password||b.password.length<10) return res.status(400).json({error:'أدخل الاسم واسم المستخدم والدور وكلمة مرور لا تقل عن 10 أحرف'});
+ const hash=await bcrypt.hash(b.password,12);
+ try { const info=db.prepare('INSERT INTO users(username,password_hash,full_name,role,active) VALUES(?,?,?,?,1)').run(clean(b.username),hash,clean(b.full_name),b.role);res.json({id:info.lastInsertRowid}); }
+ catch(e){if(String(e.message).includes('UNIQUE'))return res.status(409).json({error:'اسم المستخدم مستخدم مسبقاً'});throw e;}
+}));
+app.put('/api/users/:id', auth, wrap(async (req,res) => {
+ const b=req.body,roles=['admin','doctor','reception','lab','pharmacist','accountant'],id=Number(req.params.id);
+ if(!clean(b.full_name)||!roles.includes(b.role)||![0,1].includes(Number(b.active))) return res.status(400).json({error:'بيانات المستخدم غير صحيحة'});
+ if(id===req.session.user.id&&Number(b.active)===0) return res.status(400).json({error:'لا يمكن تعطيل حسابك أثناء تسجيل الدخول'});
+ const existing=db.prepare('SELECT id,role,active FROM users WHERE id=?').get(id);if(!existing)return res.status(404).json({error:'المستخدم غير موجود'});
+ if(existing.role==='admin'&&existing.active===1&&(b.role!=='admin'||Number(b.active)===0)&&db.prepare("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1").get().n<=1) return res.status(400).json({error:'يجب إبقاء حساب مدير واحد نشط على الأقل'});
+ if(b.password&&b.password.length<10)return res.status(400).json({error:'كلمة المرور يجب ألا تقل عن 10 أحرف'});
+ if(b.password){const hash=await bcrypt.hash(b.password,12);db.prepare('UPDATE users SET full_name=?,role=?,active=?,password_hash=? WHERE id=?').run(clean(b.full_name),b.role,Number(b.active),hash,id);}
+ else db.prepare('UPDATE users SET full_name=?,role=?,active=? WHERE id=?').run(clean(b.full_name),b.role,Number(b.active),id);
+ res.json({ok:true});
+}));
 app.get('/api/dashboard', auth, wrap((req,res) => {
  const d = today();
  res.json({
