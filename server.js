@@ -324,11 +324,39 @@ app.get('/api/visits/:id', auth, wrap((req,res) => {
  res.json({visit,prescriptions:db.prepare('SELECT * FROM prescriptions WHERE visit_id=?').all(req.params.id)});
 }));
 
-app.get('/api/invoices', auth, wrap((req,res) => res.json(db.prepare('SELECT i.*,p.full_name patient_name,p.patient_no FROM invoices i JOIN patients p ON p.id=i.patient_id ORDER BY invoice_date DESC,id DESC LIMIT 500').all())));
+app.get('/api/invoices', auth, wrap((req,res) => res.json(db.prepare(`SELECT i.*,p.full_name patient_name,p.patient_no,l.test_name lab_test_name,
+ CASE WHEN i.lab_order_id IS NOT NULL THEN 'مختبر' ELSE 'فاتورة يدوية' END source_label
+ FROM invoices i JOIN patients p ON p.id=i.patient_id LEFT JOIN lab_orders l ON l.id=i.lab_order_id
+ ORDER BY invoice_date DESC,id DESC LIMIT 500`).all())));
 app.post('/api/invoices', auth, wrap((req,res) => {
- const b=req.body; if(!b.patient_id||Number(b.amount)<0||!Number.isFinite(Number(b.amount))) return res.status(400).json({error:'بيانات الفاتورة غير مكتملة'});
- const info=db.prepare('INSERT INTO invoices(patient_id,visit_id,invoice_date,description,amount,paid,payment_method,notes) VALUES(?,?,?,?,?,?,?,?)').run(b.patient_id,b.visit_id||null,b.invoice_date||today(),b.description||'أجور كشف',Number(b.amount),Number(b.paid||0),b.payment_method||'نقداً',b.notes||'');
- res.json({id:info.lastInsertRowid});
+ const b=req.body,amount=Number(b.amount),paid=Number(b.paid||0);
+ if(!b.patient_id||!Number.isFinite(amount)||amount<=0||!Number.isFinite(paid)||paid<0||paid>amount)return res.status(400).json({error:'تحقق من المريض والمبلغ والدفعة؛ يجب ألا تتجاوز الدفعة قيمة الفاتورة'});
+ const create=db.transaction(()=>{
+  const info=db.prepare('INSERT INTO invoices(patient_id,visit_id,invoice_date,description,amount,paid,payment_method,notes,status) VALUES(?,?,?,?,?,?,?,?,?)').run(b.patient_id,b.visit_id||null,b.invoice_date||today(),b.description||'أجور كشف',amount,paid,b.payment_method||'نقداً',b.notes||'',paid===amount?'paid':paid>0?'partial':'unpaid');
+  if(paid>0)db.prepare('INSERT INTO invoice_payments(invoice_id,payment_date,amount,payment_method,notes) VALUES(?,?,?,?,?)').run(info.lastInsertRowid,b.invoice_date||today(),paid,b.payment_method||'نقداً','دفعة عند إنشاء الفاتورة');
+  return {id:info.lastInsertRowid};
+ });
+ res.json(create());
+}));
+app.post('/api/invoices/:id/payments', auth, wrap((req,res) => {
+ const b=req.body,amount=Number(b.amount);
+ if(!Number.isFinite(amount)||amount<=0)return res.status(400).json({error:'أدخل مبلغ دفعة أكبر من صفر'});
+ const pay=db.transaction(()=>{
+  const invoice=db.prepare('SELECT * FROM invoices WHERE id=?').get(req.params.id);
+  if(!invoice)return {error:'الفاتورة غير موجودة',status:404};
+  if(invoice.status==='void')return {error:'لا يمكن تسديد فاتورة ملغاة',status:409};
+  const remaining=Number(invoice.amount)-Number(invoice.paid);
+  if(amount>remaining+0.000001)return {error:'مبلغ الدفعة أكبر من المتبقي ('+remaining+')',status:400};
+  db.prepare('INSERT INTO invoice_payments(invoice_id,payment_date,amount,payment_method,notes) VALUES(?,?,?,?,?)').run(invoice.id,b.payment_date||today(),amount,b.payment_method||'نقداً',clean(b.notes||''));
+  const total=Number(invoice.paid)+amount,status=total>=Number(invoice.amount)?'paid':'partial';
+  db.prepare('UPDATE invoices SET paid=?,status=?,payment_method=? WHERE id=?').run(total,status,b.payment_method||invoice.payment_method||'نقداً',invoice.id);
+  return {ok:true,paid:total,remaining:Math.max(0,Number(invoice.amount)-total),status};
+ });
+ const result=pay();if(result.error)return res.status(result.status).json({error:result.error});res.json(result);
+}));
+app.get('/api/invoices/:id/payments', auth, wrap((req,res) => {
+ if(!db.prepare('SELECT id FROM invoices WHERE id=?').get(req.params.id))return res.status(404).json({error:'الفاتورة غير موجودة'});
+ res.json(db.prepare('SELECT * FROM invoice_payments WHERE invoice_id=? ORDER BY payment_date,id').all(req.params.id));
 }));
 app.get('/api/doctors', auth, wrap((req,res) => {
  res.json(db.prepare('SELECT * FROM doctors ORDER BY active DESC,full_name').all());
