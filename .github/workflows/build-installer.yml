@@ -1,0 +1,67 @@
+name: Build WISAM CLINIC Windows Installer
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install production dependencies
+        run: npm install --omit=dev
+
+      - name: Verify application syntax
+        run: npm run check
+
+      - name: Prepare portable application payload
+        shell: pwsh
+        run: |
+          $payload = Join-Path $env:GITHUB_WORKSPACE 'installer/payload'
+          New-Item -ItemType Directory -Force -Path $payload | Out-Null
+          Copy-Item server.js, package.json -Destination $payload
+          Copy-Item public -Destination $payload -Recurse
+          Copy-Item node_modules -Destination $payload -Recurse
+          $nodeZip = Join-Path $env:RUNNER_TEMP 'node.zip'
+          Invoke-WebRequest 'https://nodejs.org/dist/v22.16.0/node-v22.16.0-win-x64.zip' -OutFile $nodeZip
+          Expand-Archive $nodeZip -DestinationPath (Join-Path $env:RUNNER_TEMP 'node-runtime') -Force
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'node-runtime/node-v22.16.0-win-x64/node.exe') -Destination $payload
+
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          & $iscc 'installer/WISAM-CLINIC.iss'
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WISAM-CLINIC-Windows-Setup
+          path: installer/output/WISAM-CLINIC-Setup.exe
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach installer to GitHub Release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/output/WISAM-CLINIC-Setup.exe
