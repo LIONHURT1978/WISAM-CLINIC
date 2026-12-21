@@ -39,11 +39,11 @@ Source: "Launch-WisamClinic.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "wisam-clinic.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\WISAM CLINIC"; Filename: "{sys}\\wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\wisam-clinic.ico"
-Name: "{autodesktop}\WISAM CLINIC"; Filename: "{sys}\\wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\wisam-clinic.ico"; Tasks: desktopicon
+Name: "{autoprograms}\WISAM CLINIC"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\wisam-clinic.ico"
+Name: "{autodesktop}\WISAM CLINIC"; Filename: "{sys}\wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\wisam-clinic.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{sys}\\wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
+Filename: "{sys}\wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
 
 [UninstallDelete]
 ; لا تحذف بيانات العيادة الموجودة في مجلد المستخدم.
