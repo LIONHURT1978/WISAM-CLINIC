@@ -19,7 +19,7 @@ function Test-ClinicServer {
 try {
   Write-LauncherLog "Launcher started. AppDir=$AppDir"
   if (-not (Test-ClinicServer)) {
-    if (-not (Test-Path $Node)) { throw "لم يتم العثور على node.exe: $Node" }
+    if (-not (Test-Path $Node)) { throw "Required runtime file node.exe was not found: $Node" }
     Write-LauncherLog "Starting bundled Node runtime."
     $process = Start-Process -FilePath $Node -ArgumentList @('server.js') -WorkingDirectory $AppDir -WindowStyle Hidden -RedirectStandardOutput $StdOut -RedirectStandardError $StdErr -PassThru
     $Ready = $false
@@ -29,13 +29,13 @@ try {
       if ($process.HasExited) {
         $nativeError = ''
         if (Test-Path $StdErr) { $nativeError = Get-Content $StdErr -Tail 20 -ErrorAction SilentlyContinue | Out-String }
-        throw "توقف خادم البرنامج أثناء بدء التشغيل. $nativeError"
+        throw "The clinic server stopped during startup. $nativeError"
       }
     }
     if (-not $Ready) {
       $details = ''
       if (Test-Path $StdErr) { $details = Get-Content $StdErr -Tail 20 -ErrorAction SilentlyContinue | Out-String }
-      throw "لم يستجب الخادم خلال 45 ثانية. تحقق من المنفذ 3210. $details"
+      throw "The server did not respond within 45 seconds. Check port 3210. $details"
     }
   }
   Write-LauncherLog "Server is ready. Opening browser."
@@ -43,7 +43,7 @@ try {
 } catch {
   Write-LauncherLog ("ERROR: " + $_.Exception.Message)
   Add-Type -AssemblyName System.Windows.Forms
-  $message = "تعذر تشغيل WISAM CLINIC." + [Environment]::NewLine + [Environment]::NewLine + $_.Exception.Message + [Environment]::NewLine + [Environment]::NewLine + "سجل التشغيل: " + $LauncherLog
-  [System.Windows.Forms.MessageBox]::Show($message,'WISAM CLINIC - خطأ',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+  $message = "WISAM CLINIC could not be started." + [Environment]::NewLine + [Environment]::NewLine + $_.Exception.Message + [Environment]::NewLine + [Environment]::NewLine + "Startup log: " + $LauncherLog
+  [System.Windows.Forms.MessageBox]::Show($message,'WISAM CLINIC - Error',[System.Windows.Forms.MessageBoxButtons]::OK,[System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
   exit 1
 }
