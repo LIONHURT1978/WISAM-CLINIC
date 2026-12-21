@@ -17,6 +17,7 @@ OutputBaseFilename=WISAM-CLINIC-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=wisam-clinic.ico
 UninstallDisplayIcon={app}\node.exe
 CloseApplications=yes
 RestartApplications=no
@@ -35,6 +36,7 @@ Source: "{#PayloadDir}\node_modules\*"; DestDir: "{app}\node_modules"; Flags: re
 Source: "{#PayloadDir}\public\*"; DestDir: "{app}\public"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "Start-WisamClinic.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Launch-WisamClinic.vbs"; DestDir: "{app}"; Flags: ignoreversion
+Source: "wisam-clinic.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\node.exe"
