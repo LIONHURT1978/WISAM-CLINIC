@@ -18,7 +18,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 SetupIconFile=wisam-clinic.ico
-UninstallDisplayIcon={app}\node.exe
+UninstallDisplayIcon={app}\wisam-clinic.ico
 CloseApplications=yes
 RestartApplications=no
 
@@ -39,8 +39,8 @@ Source: "Launch-WisamClinic.vbs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "wisam-clinic.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\node.exe"
-Name: "{autodesktop}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\node.exe"; Tasks: desktopicon
+Name: "{autoprograms}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\wisam-clinic.ico"
+Name: "{autodesktop}\WISAM CLINIC"; Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; WorkingDir: "{app}"; IconFilename: "{app}\wisam-clinic.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "wscript.exe"; Parameters: """{app}\Launch-WisamClinic.vbs"""; Description: "تشغيل WISAM CLINIC الآن"; Flags: postinstall nowait skipifsilent
