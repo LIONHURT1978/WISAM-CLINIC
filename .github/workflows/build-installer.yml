@@ -20,7 +20,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.16.0
 
       - name: Install production dependencies
         run: npm install --omit=dev
@@ -40,6 +40,40 @@ jobs:
           Invoke-WebRequest 'https://nodejs.org/dist/v22.16.0/node-v22.16.0-win-x64.zip' -OutFile $nodeZip
           Expand-Archive $nodeZip -DestinationPath (Join-Path $env:RUNNER_TEMP 'node-runtime') -Force
           Copy-Item (Join-Path $env:RUNNER_TEMP 'node-runtime/node-v22.16.0-win-x64/node.exe') -Destination $payload
+
+      - name: Smoke test the packaged Windows application
+        shell: pwsh
+        run: |
+          $payload = Join-Path $env:GITHUB_WORKSPACE 'installer/payload'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'wisam-clinic-smoke-data'
+          New-Item -ItemType Directory -Force -Path $env:LOCALAPPDATA | Out-Null
+          $stdout = Join-Path $env:RUNNER_TEMP 'clinic-smoke-out.log'
+          $stderr = Join-Path $env:RUNNER_TEMP 'clinic-smoke-error.log'
+          $node = Join-Path $payload 'node.exe'
+          Push-Location $payload
+          try {
+            & $node -e "require('better-sqlite3'); console.log('SQLite native module loaded')"
+            if ($LASTEXITCODE -ne 0) { throw 'The bundled SQLite native module failed to load.' }
+            $server = Start-Process -FilePath $node -ArgumentList @('server.js') -WorkingDirectory $payload -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            $ready = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Seconds 1
+              try {
+                $response = Invoke-RestMethod -Uri 'http://127.0.0.1:3210/api/status' -TimeoutSec 2
+                if ($null -ne $response.setup) { $ready = $true; break }
+              } catch {}
+              if ($server.HasExited) { break }
+            }
+            if (-not $ready) {
+              $details = ''
+              if (Test-Path $stderr) { $details = Get-Content $stderr -Raw }
+              throw "Packaged clinic server did not become ready. $details"
+            }
+            Write-Host 'PASS: packaged Node runtime, SQLite module, server and /api/status endpoint work.'
+          } finally {
+            if ($server -and -not $server.HasExited) { Stop-Process -Id $server.Id -Force }
+            Pop-Location
+          }
 
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
